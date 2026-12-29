@@ -5,6 +5,7 @@
   function examples() {
     const base = {role:'Software Engineer Intern', hours:40, weeks:12, firstPay:2, housing:'rent', timing:'payday'};
     return {
+      profile:sampleProfile(),
       budget:{cash:3200, bills:100, personal:150, goal:8500},
       offers:[
         {...base,id:'ny',company:'Google',city:'New York, NY',wage:45,tax:20,stipend:1500,rent:2450,food:450,transit:130,move:550,deposit:1000},
@@ -50,7 +51,45 @@
     return {months,paidHours,gross,withheld,net,income,rent,food,transit,personal,bills,other,expenses,savings,
       goalDelta,rentLimit,limitReason,wait,firstRent,deposit,living,advance,upfront,cashGap,breakEven:requiredWage(0),goalWage:requiredWage(b.goal)};
   }
-  const model = {examples,calculate,round};
+  function sampleProfile() {
+    return {name:'Jamie Lee',city:'',minPay:45,maxHours:40,maxWeeks:12,priority:'balanced',custom:false};
+  }
+
+  function cityName(value) {
+    const place = value.split(',')[0].toLowerCase().trim().replace(/\s+/g,' ');
+    if (['nyc','new york city'].includes(place)) return 'new york';
+    if (place === 'sf') return 'san francisco';
+    return place;
+  }
+
+  // Each offer is measured against the same personal targets, independently of its peers.
+  function compatibility(offer,budget,profile=sampleProfile()) {
+    const m = calculate(offer,budget);
+    const covers = (amount,target) => target === 0 ? Number(amount>=0) :
+      Math.min(1,Math.max(0,amount/target));
+    const parts = [
+      {key:'savings',label:'Savings goal',weight:35,ratio:covers(m.savings,budget.goal)},
+      {key:'cash',label:'Upfront cash',weight:30,ratio:covers(budget.cash,m.upfront)},
+      {key:'pay',label:'Hourly pay',weight:15,ratio:covers(offer.wage,profile.minPay)},
+      {key:'schedule',label:'Schedule',weight:10,
+        ratio:(Number(offer.hours<=profile.maxHours)+Number(offer.weeks<=profile.maxWeeks))/2}
+    ];
+    if (cityName(profile.city)) {
+      parts.push({key:'city',label:'Location',weight:10,ratio:Number(cityName(profile.city)===cityName(offer.city))});
+    }
+    let weights=0, earned=0;
+    for (const part of parts) {
+      if (part.key===profile.priority) part.weight*=2;
+      part.earned=part.weight*part.ratio;
+      weights+=part.weight;
+      earned+=part.earned;
+    }
+    const perfect=parts.every(p=>p.ratio===1);
+    const score=perfect ? 100 : Math.min(99,Math.round(100*earned/weights));
+    return {score,parts,weights,earned};
+  }
+
+  const model = {examples,calculate,round,sampleProfile,compatibility};
   if (typeof module!=='undefined' && module.exports) module.exports=model;
   else root.RealityModel=model;
 })(globalThis);

@@ -1,10 +1,11 @@
 'use strict';
-const {calculate,examples,round}=RealityModel;
+const {calculate,examples,round,compatibility,sampleProfile}=RealityModel;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cash=(n,exact=Math.abs(n)>0 && Math.abs(n)<1)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:exact?2:0,minimumFractionDigits:exact?2:0}).format(Math.abs(n)<.005?0:n);
 const wage=n=>cash(n,!Number.isInteger(n))+'/hr';
 const shapes={
+  play:'<circle cx="12" cy="12" r="9.5"/><path d="m10 8 6 4-6 4Z"/>',
   help:'<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.8 2.8 0 1 1 4.3 2.4C12.4 12 12 12.5 12 13.7M12 17h.01"/>',
   info:'<circle cx="12" cy="12" r="9.5"/><path d="M12 16v-5m0-3h.01"/>',
   down:'<path d="m6 9 6 6 6-6"/>',
@@ -56,6 +57,7 @@ try{
   const data=JSON.parse(localStorage.getItem(STORE));
   if(data?.budget && Array.isArray(data.offers)&&Array.isArray(data.selected)) db=data;
 }catch{ local=false; }
+db.profile={...sampleProfile(),...db.profile};
 let page='compare',section='summary',unit='total',toastTimer;
 const modal=$('#modal'),popup=$('#popup');
 const get=id=>db.offers.find(o=>o.id===id);
@@ -76,8 +78,8 @@ function titleBlock(){
   const compare=page==='compare';
   return `<div class="titlebar">
     <div><h1>${compare?'Reality Check':'Saved offers'}</h1>
-    <p>${compare?'Compare what you’ll actually save at each internship.':'Choose up to three internships to compare side by side.'}</p></div>
-    <div class="actions">${compare?act('My budget','budget','secondary','adjust'):act('Compare ('+selected().length+')','compare','secondary','bars')}${act('Add offer','add','primary','plus')}</div>
+    <p>${compare?(db.profile.custom?'Compare each offer against your budget and preferences.':'Match scores use a sample profile. Add yours to personalize them.'):'Choose up to three internships to compare side by side.'}</p></div>
+    <div class="actions">${compare?act('My profile','budget','secondary','adjust'):act('Compare ('+selected().length+')','compare','secondary','bars')}${act('Add offer','add','primary','plus')}</div>
   </div>`;
 }
 
@@ -90,7 +92,7 @@ function allocation(m){
 function card(o,top){
   const m=stats(o);
   return `<article class="card">
-    <div class="sky ${cityClass(o.city)}">
+    <div class="sky ${cityClass(o.city)}">${matchButton(o)}
       <button class="dots plain" data-action="menu" data-id="${esc(o.id)}" aria-label="Options for ${esc(o.company)}" aria-haspopup="menu">${icon('more',20)}</button>
     </div>
     <div class="inside">
@@ -117,12 +119,13 @@ function saved(){
   return `<div class="list">${db.offers.map(o=>{
     const on=db.selected.includes(o.id);
     return `<div class="savedrow"><div class="employer">${logo(o)}<div><h2>${esc(o.company)}</h2><p>${esc(o.role)} · ${esc(o.city)}</p></div></div>
-      <div><small>${wage(o.wage)} · ${o.weeks} weeks</small><strong>${cash(stats(o).savings)} saved</strong></div>
+      ${matchButton(o,true)}<div><small>${wage(o.wage)} · ${o.weeks} weeks</small><strong>${cash(stats(o).savings)} saved</strong></div>
       <div class="actions">${act(on?'Comparing':'Compare',on?'remove':'select',on?'secondary selected':'secondary',on?'check':'plus',o.id)}<button class="plain dots" data-action="menu" data-id="${esc(o.id)}" aria-label="Options for ${esc(o.company)}">${icon('more',22)}</button></div>
     </div>`;
   }).join('')||'<div class="missing">There are no saved offers yet.</div>'}</div>`;
 }
 function render(){
+  $('.avatar span').textContent=db.profile.custom&&!db.profile.name?'ME':profileName().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase();
   $('#main').innerHTML=titleBlock()+(page==='compare'?summary():saved());
   initScenarios();
   for(const p of ['compare','saved'])$('#'+p).setAttribute('aria-current',p===page?'page':'false');
@@ -198,11 +201,12 @@ function whatIf(box,apply=false){
   if(!field.validity.valid){out.textContent='Enter a valid monthly rent.';if(apply)field.reportValidity();return;}
   const changed={...o,housing,rent:field.disabled?o.rent:Number(field.value)},m=stats(changed);
   if(apply){Object.assign(o,changed);save('Housing updated');return;}
+  const fit=compatibility(changed,db.budget,db.profile);
   const diff=round(m.savings-stats(o).savings);
   const advice = m.rentLimit < 0
     ? 'Even at $0 rent, check your '+m.limitReason+'.'
     : 'Keep your share of rent at or below '+cash(m.rentLimit)+' every four weeks. Your '+m.limitReason+' sets the limit.';
-  out.innerHTML=`<strong>${cash(m.savings)} saved</strong><span>${diff===0?'Same savings':cash(Math.abs(diff))+(diff>0?' more':' less')} · ${m.cashGap?cash(m.cashGap)+' short upfront':'Upfront costs covered'}</span><p class="limit">${advice}</p>`;
+  out.innerHTML=`<strong>${cash(m.savings)} saved · ${fit.score}% match</strong><span>${diff===0?'Same savings':cash(Math.abs(diff))+(diff>0?' more':' less')} · ${m.cashGap?cash(m.cashGap)+' short upfront':'Upfront costs covered'}</span><p class="limit">${advice}</p>`;
 }
 function drawAnalysis(){
   if($('#analysis'))$('#analysis').innerHTML=analysis();
@@ -244,19 +248,96 @@ function show(title,body,button,submit,danger=false,preview=null){
   modal.showModal();
   modal.querySelector('.contents').scrollTop=0;
 }
-function editBudget(){
-  const b=db.budget;
-  show('My budget',`<p>These numbers apply to every internship. All four values are editable examples.</p>
-    <h3>Cash and savings</h3><div class="fields">${field('Cash available at move-in','cash',b.cash,'$',1000000)}${field('Savings goal for the term','goal',b.goal,'$',1000000)}</div>
-    <h3>Every four weeks</h3><div class="fields">${field('Bills and obligations','bills',b.bills)}${field('Personal spending','personal',b.personal)}</div>
-    <p class="hint">Include phone bills, loan payments or support for family. Set rent, food and transportation on each offer.</p>
-    <div class="forecast" id="budgetList"></div>`,'Save budget',v=>{db.budget=v;save('Budget updated for all offers');},false,v=>{
-      $('#budgetList').innerHTML=selected().map(o=>{
-        const m=calculate(o,v);
-        return `<div>${logo(o,true)}<b>${esc(o.company)}</b><span>${cash(m.savings)} saved<small>${m.goalDelta>=0?'Goal met':cash(-m.goalDelta)+' below goal'} · ${m.cashGap?cash(m.cashGap)+' short upfront':'Upfront covered'}</small></span></div>`;
-      }).join('');
-    });
+const priorities=[['balanced','Balanced weighting'],['savings','Savings goal'],['cash','Upfront cash'],['pay','Hourly pay'],['schedule','Schedule'],['city','Location']];
+function profileName(){
+  return db.profile.name.trim() || 'My profile';
 }
+function matchButton(o,mini=false){
+  const {score}=compatibility(o,db.budget,db.profile);
+  return `<button type="button" class="match ${mini?'smallmatch':''}" data-action="score" data-id="${esc(o.id)}"
+    aria-label="${esc(o.company)} compatibility score ${score} out of 100. Show breakdown">
+    <span class="ring" style="--progress:${score}%"></span>${score}% match ${icon('info',15)}</button>`;
+}
+function editBudget(){
+  const b=db.budget,p=db.profile;
+  const cities=[...new Set(db.offers.map(o=>o.city))];
+  const body=`<p class="hint privacy">${p.custom?'Your profile stays in this browser.':'Start with the sample budget or replace it with your own numbers.'} Scores update as you type.</p>
+    <div class="profile-preview" id="budgetList" aria-live="polite"></div>
+    <div class="fields">
+      <label>First name (optional)<input autocomplete="off" type="text" name="name" maxlength="36" placeholder="Your name" value="${p.custom?esc(p.name):''}"></label>
+      <label>Preferred city (optional)<input type="text" name="city" maxlength="60" list="cities" placeholder="Any city" value="${esc(p.city)}"></label>
+    </div>
+    <datalist id="cities">${cities.map(city=>`<option value="${esc(city)}"></option>`).join('')}</datalist>
+    <h3>My budget</h3>
+    <div class="fields">
+      ${field('Cash before first paycheck','cash',b.cash,'$',1000000)}
+      ${field('Savings goal for the term','goal',b.goal,'$',1000000)}
+      ${field('Bills per 4 weeks','bills',b.bills)}
+      ${field('Personal costs per 4 weeks','personal',b.personal)}
+    </div>
+    <p class="hint">Set rent, transportation and food on each offer.</p>
+    <h3>What I’m looking for</h3>
+    <div class="fields">
+      ${field('Minimum hourly pay','minPay',p.minPay,'$',5000)}
+      ${field('Max hours per week','maxHours',p.maxHours,'hrs',168,1,.5)}
+      ${field('Max internship length','maxWeeks',p.maxWeeks,'weeks',52,1,1)}
+      ${options('Top priority', 'priority',p.priority,priorities)}
+    </div>
+    <p class="hint">Choosing a priority doubles its weight. Leave the city blank to exclude location. Your answers are stored only in this browser.</p>`;
+  const split=({cash,goal,bills,personal,...profile})=>({budget:{cash,goal,bills,personal},profile:{...profile,custom:true}});
+  show('My profile',body,'Save profile',v=>{
+    Object.assign(db,split(v));
+    save('Profile saved. All scores updated.');
+  },false,(v,form)=>{
+    const {budget,profile}=split(v);
+    const cityChoice=form.elements.priority.querySelector('[value="city"]');
+    cityChoice.disabled=!profile.city;
+    if(cityChoice.disabled && profile.priority==='city')profile.priority=form.elements.priority.value='balanced';
+    const target=$('#budgetList');
+    const offers=selected().length?selected():db.offers.slice(0,3);
+    if(form.querySelector(':invalid')){
+      target.textContent='Complete the highlighted fields to preview your scores.';
+      $('#estimate').textContent='Check the required fields';
+      return;
+    }
+    const ranked=offers.map(o=>({o,fit:compatibility(o,budget,profile),m:calculate(o,budget)}));
+    const best=Math.max(...ranked.map(r=>r.fit.score));
+    target.innerHTML=ranked.map(({o,fit,m})=>`<div class="previewcell ${fit.score===best?'leading':''}">
+      <span>${esc(o.company)}</span><b>${fit.score}%</b>
+      <small>${m.cashGap?cash(m.cashGap)+' gap':'Upfront covered'}</small></div>`).join('');
+    const leaders=ranked.filter(r=>r.fit.score===best);
+    $('#estimate').textContent=leaders.length>1?`${leaders.length} tied at ${best}%`:leaders.length?`${leaders[0].o.company} · ${best}% match`:'Add an offer to get a score';
+  });
+}
+function showScore(o){
+  const b=db.budget,p=db.profile,m=stats(o);
+  const {parts,weights,score}=compatibility(o,b,p);
+  const evidence={
+    savings:`${cash(m.savings)} saved toward ${cash(b.goal)}`,
+    cash:`${cash(b.cash)} available · ${cash(m.upfront)} needed`,
+    pay:`${wage(o.wage)} offered · ${wage(p.minPay)} minimum`,
+    schedule:`${o.hours} of ${p.maxHours} hrs/week · ${o.weeks} of ${p.maxWeeks} weeks`,
+    city:`${o.city} · You prefer ${p.city}`
+  };
+  const scoreRows=parts.map(k=>`<div class="factor">
+    <div><b>${k.label}</b><span>${round(k.earned).toLocaleString('en-US')} / ${k.weight} pts</span></div>
+    <progress aria-label="${k.label}" max="1" value="${k.ratio}"></progress>
+    <small>${esc(evidence[k.key])}</small></div>`).join('');
+  const scenario=compatibility({...o,housing:'split'},b,p).score;
+  let tip=m.cashGap?`You’d need another ${cash(m.cashGap)} before payday.`:
+    m.savings<b.goal?`You’re ${cash(-m.goalDelta)} below your savings goal.`:
+    'Your budget covers move-in and meets your savings goal.';
+  if(o.housing==='rent'&&scenario>score)tip+=` Splitting rent and the deposit would bring this offer to ${scenario}%.`;
+  const profile=p.custom?'Your profile':'Sample profile';
+  show('Compatibility score',`<div class="scorehead">${logo(o)}<div><h3>${esc(o.company)}</h3><p>${profile} · ${esc(o.city)}</p></div><strong>${score}%</strong></div>
+    <p class="scoretip">${tip}</p>
+    ${scoreRows}
+    <p class="hint">The score divides earned points by ${weights} available points. Savings, cash and pay earn proportional credit. Hours and weeks each count for half the schedule points. ${p.city?'City matches by name.':'Location is excluded.'} A top priority counts twice. Only fully met targets get 100%.</p>
+    <p class="hint">This measures how well the offer fits your preferences. It doesn’t predict hiring chances.</p>`,
+    'Edit profile',()=>editBudget());
+}
+
+
 function editOffer(source,copy=false){
   const edit=source&&!copy;
   const o=source||{company:'',role:'Software Engineer Intern',city:'',wage:30,hours:40,weeks:12,tax:20,firstPay:2,stipend:0,timing:'payday',housing:'rent',rent:1200,deposit:600,food:400,transit:100,move:300};
@@ -301,12 +382,12 @@ function editOffer(source,copy=false){
     },false,(v,form)=>{
       for(const k of ['rent','deposit'])form.elements[k].disabled=v.housing==='free';
       const m=calculate(v,db.budget);
-      $('#estimate').textContent=form.querySelector(':invalid')&&(!v.hours||!v.weeks||v.tax>=100)?'Check pay and duration':cash(m.savings)+' saved · '+cash(m.upfront)+' needed upfront';
+      $('#estimate').textContent=form.querySelector(':invalid')&&(!v.hours||!v.weeks||v.tax>=100)?'Check pay and duration':cash(m.savings)+' saved · '+cash(m.upfront)+' upfront · '+compatibility(v,db.budget,db.profile).score+'% match';
     });
 }
 function help(){
   show('How it works',`<div class="instructions">
-    <p>This independent student prototype uses fictional offers. Edit a card or add your own offer, then enter your cash, bills and savings goal in <b>My budget</b>.</p>
+    <p>This independent student prototype uses fictional offers. Edit a card or add your own offer, then enter your cash, bills and savings goal in <b>My profile</b>. Select a match score to see which goals are met. Try <b>Quick demo</b> to see how a roommate changes the comparison without editing your data.</p>
     <h3>Estimated savings</h3>
     <p>Hourly pay × hours a week × weeks gives gross pay. We deduct your estimated withholding, add the net stipend, then subtract housing, food, transit, personal spending, bills and moving expenses.</p>
     <p>The bar divides total funds before withholding among savings, rent, other costs and taxes. If costs exceed funds, the bar shows the outflows and the negative total shows the shortfall.</p>
@@ -318,10 +399,53 @@ function help(){
     <h3>Where your data goes</h3>
     <p>${local?'Edits are stored only in this browser. They don’t sync to your Handshake account.':'Browser storage is unavailable. Changes will disappear when the page closes.'} Use the profile menu to restore examples.</p></div>`,'Got it');
 }
+// Use a separate copy of the examples so replaying the tour cannot change saved offers.
+let demoTimer;
+function playDemo(){
+  const sample=examples();
+  const b={...sample.budget,cash:2800,goal:12000};
+  const p={...sample.profile,city:'New York'};
+  const ny=sample.offers[0],split={...ny,housing:'split'};
+  const before=calculate(ny,b),after=calculate(split,b);
+  const match=o=>compatibility(o,b,p).score;
+  const comparison=sample.offers.map(o=>`<div class="demorow">${logo(o,true)}<b>${esc(o.company)}</b>
+    <span>${wage(o.wage)}</span><strong>${match(o)}%</strong></div>`).join('');
+  const pages=[
+    ['Compare three offers',`Jamie prefers New York, has ${cash(b.cash)} for move-in and wants to save ${cash(b.goal)}. Seattle scores highest even though San Francisco pays more.`,comparison],
+    ['Check the first payday',`New York pays ${wage(ny.wage)}, but rent, the deposit and other early expenses leave Jamie ${cash(before.cashGap)} short before payday.`,
+      `<div class="demorow">Cash needed<strong>${cash(before.upfront)}</strong></div><div class="demorow">Cash available<strong>${cash(b.cash)}</strong></div><div class="demorow">New York match<strong>${match(ny)}%</strong></div>`],
+    ['Split rent with a roommate',`Sharing rent and the deposit frees up ${cash(after.savings-before.savings)} over the summer. Now Jamie can afford the move and hit the savings goal in New York.`,
+      `<div class="demorow">Cash needed<s>${cash(before.upfront)}</s><strong>${cash(after.upfront)}</strong></div><div class="demorow">Savings<s>${cash(before.savings)}</s><strong>${cash(after.savings)}</strong></div><div class="demorow">New York match<s>${match(ny)}%</s><strong>${match(split)}%</strong></div>`]
+  ];
+  let i=0,playing=!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  clearTimeout(demoTimer);
+  modal.innerHTML=`<div class="dialoghead"><h2 id="dialogTitle">Quick demo</h2>
+    <button class="plain dots" data-action="close" aria-label="Close demo">${icon('close',22)}</button></div>
+    <div class="contents demo-content"><div id="demoStage" aria-live="polite"></div>
+    <div class="demo-actions"><button id="demoPlay" class="textbtn"></button><button id="demoBack" class="secondary">Back</button><button id="demoNext" class="primary"></button></div></div>`;
+  function draw(){
+    clearTimeout(demoTimer);
+    const last=i===pages.length-1;
+    const [title,desc,detail]=pages[i];
+    $('#demoStage').innerHTML=`<div class="sky ${i?'ny':'sea'}"></div><small>Sample profile · ${i+1} of 3</small>
+      <h3>${title}</h3><p>${desc}</p><div class="demolist">${detail}</div>`;
+    $('#demoPlay').textContent=last?'Replay':playing?'Pause':'Play';
+    $('#demoBack').disabled=!i;
+    $('#demoNext').textContent=last?'Try my profile':'Next';
+    if(playing&&!last)demoTimer=setTimeout(()=>{if(modal.open&&$('#demoStage')){i++;draw();}},6400);
+  }
+  $('#demoPlay').onclick=()=>{if(i===2){i=0;playing=true;}else playing=!playing;draw();};
+  $('#demoNext').onclick=()=>{if(i<2){i++;draw();}else{modal.close();editBudget();}};
+  $('#demoBack').onclick=()=>{i=Math.max(i-1,0);playing=false;draw();};
+  draw();modal.showModal();
+}
+modal.addEventListener('close',()=>clearTimeout(demoTimer));
+
+
 function exportData(){
   const offers=selected();
   const cols=offers.map(o=>dataRows(o,section,unit));
-  const rows=[['Offer',...offers.map(o=>o.company)],['City',...offers.map(o=>o.city)],['Role',...offers.map(o=>o.role)],['Withholding (%)',...offers.map(o=>o.tax)],
+  const rows=[['Offer',...offers.map(o=>o.company)],['City',...offers.map(o=>o.city)],['Role',...offers.map(o=>o.role)],['Withholding (%)',...offers.map(o=>o.tax)],['Compatibility (%)',...offers.map(o=>compatibility(o,db.budget,db.profile).score)],
     ...cols[0].map((row,i)=>[row[0].split(' (')[0],...cols.map(col=>col[i][1])])];
   const quote=s=>'"'+String(s).replace(/^[\s]*[=+\-@]/,m=>"'"+m).replaceAll('"','""')+'"';
   const url=URL.createObjectURL(new Blob([rows.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
@@ -331,8 +455,8 @@ function exportData(){
 function more(button,o){
   const active=o&&db.selected.includes(o.id);
   const items=o?[['edit','Edit offer','edit'],['copy','Duplicate offer','copy'],active?['remove','Stop comparing','remove']:['select','Compare offer','plus'],['delete','Delete offer','trash']]:
-    [['budget','My budget','wallet'],['saved','Saved offers','bag'],['reset','Restore examples','reset']];
-  popup.innerHTML=(o?'':'<div class="student">Jamie Lee<small>Demo student</small></div>')+items.map(([key,label,sym])=>act(label,key,'menuitem plain',sym,o?.id)).join('');
+    [['budget','My profile','wallet'],['demo','Quick demo','play'],['saved','Saved offers','bag'],['reset','Restore examples','reset']];
+  popup.innerHTML=(o?'':'<div class="student">'+esc(profileName())+'<small>'+(db.profile.custom?'My profile':'Sample student')+'</small></div>')+items.map(([key,label,sym])=>act(label,key,'menuitem plain',sym,o?.id)).join('');
   popup.querySelectorAll('button').forEach(b=>b.setAttribute('role','menuitem'));
   popup.hidden=false;
   popup.anchor=button;
@@ -363,6 +487,8 @@ document.addEventListener('click',e=>{
   switch(action){
     case 'menu':case 'profile':more(button,o);break;
     case 'help':help();break;
+    case 'demo':playDemo();break;
+    case 'score':showScore(o);break;
     case 'close':modal.close();break;
     case 'compare':case 'saved':page=action;render();window.scrollTo(0,0);break;
     case 'budget':editBudget();break;
@@ -384,9 +510,11 @@ document.addEventListener('click',e=>{
     case 'delete':show('Delete offer?',`<p>Remove the ${esc(o.company)} offer in ${esc(o.city)} from your saved offers and comparison?</p>`,'Delete',()=>{
       db.offers=db.offers.filter(x=>x.id!==id);db.selected=db.selected.filter(x=>x!==id);save('Offer deleted');
     },true);break;
-    case 'reset':show('Restore examples?','<p>This replaces your offers and budget on this device with the three original examples.</p>','Restore',()=>{
+    case 'reset':show('Restore examples?','<p>This replaces your profile, offers and budget on this device with the three original examples.</p>','Restore',()=>{
       db=examples();section='summary';unit='total';page='compare';save('Examples restored');
     },true);break;
   }
 });
 render();
+
+if(location.hash==='#demo')playDemo();

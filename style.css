@@ -236,3 +236,75 @@ select{appearance:none;padding-right:35px;cursor:pointer;background:#fff url("da
 .testoffer{display:flex;flex-direction:column}
 .testoffer button{align-self:flex-start;margin-top:auto}
 @media(max-width:650px){.card .employer p{overflow-wrap:anywhere}}
+
+/* Personal match scores and the guided example */
+.demoStart{color:var(--green);gap:6px}
+.match{display:inline-flex;gap:7px;background:#fff;color:#143531;padding:6px 10px;border-radius:20px;font-weight:640;font-size:.875rem;white-space:nowrap;align-items:center}
+.sky .match{position:absolute;top:12px;left:13px;box-shadow:0 1px 6px #0d213316;z-index:2}
+.match:hover{background:#f3fff8;box-shadow:0 2px 8px #0d21332b}
+.match svg{color:#657a78}
+.ring{position:relative;width:17px;height:17px;border-radius:50%;background:conic-gradient(var(--green) var(--progress),#dce7e3 0)}
+.ring:after{content:"";position:absolute;inset:3px;background:white;border-radius:50%}
+.smallmatch{border:1px solid var(--line)}
+.student{overflow-wrap:anywhere}
+.scorehead{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+.scorehead strong{margin-left:auto;font-size:2.25rem;color:var(--green);letter-spacing:-.05em}
+.scorehead h3{margin:0 0 4px}
+.scorehead p{font-size:.9rem}
+.scoretip{padding:13px 16px;background:#eaf6ee;color:#1b4837;border-radius:10px;font-size:.94rem;margin:18px 0}
+.factor{margin-top:15px}
+.factor>div{display:flex;justify-content:space-between;align-items:center;font-size:.95rem}
+.factor>div span{color:#4e5b65;font-variant-numeric:tabular-nums;font-size:.87rem}
+.factor small{font-size:.875rem;overflow-wrap:anywhere}
+.factor progress{display:block;appearance:none;overflow:hidden;height:7px;width:100%;margin:6px 0 3px;border:0;border-radius:8px;background:#e8eeee}
+.factor progress::-webkit-progress-bar{background:#e8eeee}
+.factor progress::-webkit-progress-value{background:#18816a;border-radius:8px}
+.factor progress::-moz-progress-bar{background:#18816a}
+.factor+.hint{border-top:1px solid var(--thin);padding-top:14px}
+.profile-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(29%,1fr));gap:9px;margin:17px 0 20px}
+.profile-preview:empty{display:none}
+.previewcell{min-width:0;padding:12px 10px;border:1px solid var(--line);border-radius:11px;display:grid;gap:3px;overflow-wrap:anywhere;align-content:start}
+.previewcell b{font-size:1.5rem;letter-spacing:-.035em}
+.previewcell span{font-size:.9rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.previewcell.leading{color:#135943;border-color:#a6d8c4;background:#ecf8f2}
+.privacy{margin-top:0!important}
+.dialogfoot:has(#estimate){gap:10px}
+#estimate{overflow-wrap:anywhere;max-width:100%}
+.demo-content{padding-top:0}
+.demo-content .sky{margin:0 -26px 17px;aspect-ratio:auto;height:clamp(94px,19dvh,168px);background-size:100% 302.5%}
+.demo-content h3{font-size:1.45rem;letter-spacing:-.035em;margin:7px 0 9px}
+.demo-content p{font-size:1rem}
+.demolist{margin:14px 0 18px}
+.demorow,.demo-actions{display:flex;align-items:center;gap:10px}
+.demorow{padding:11px 0;border-bottom:1px solid var(--thin);font-size:.96rem;font-variant-numeric:tabular-nums}
+.demorow span:not(.logo),.demorow s{color:var(--muted);font-size:.9rem;margin-left:auto}
+.demorow b{margin-right:auto}
+.demorow strong{color:#086348;text-align:right;min-width:56px;font-size:1.02rem}
+.demorow strong:only-child{margin-left:auto}
+.demo-actions .textbtn{margin-right:auto;min-height:40px}
+.demo-actions button:disabled{opacity:.45;cursor:default}
+@media(max-width:880px){
+  nav{gap:16px}.toprow{gap:17px}.navtab{font-size:.9rem}
+  .savedrow{flex-wrap:wrap}.savedrow .actions{width:100%}
+}
+@media(max-width:650px){
+  nav{gap:0;justify-content:space-between}
+  .navtab{font-size:.875rem}
+  .demoStart{gap:4px}
+  .demoStart svg{width:16px}
+  .demo-content .sky{margin-inline:-18px;height:auto;aspect-ratio:3.08}
+  .demorow{gap:6px}.demorow b{font-size:.9rem}
+  .match{font-size:.86rem}
+  .profile-preview{gap:6px;margin:12px 0 16px}
+  .previewcell{padding:8px}.previewcell small{font-size:.79rem}
+  .fields{align-items:end}.fields label{line-height:1.3}
+  .scorehead strong{font-size:1.85rem}.scorehead{gap:8px}
+  .savedrow .employer{flex:1 0 100%}
+  .savedrow>div:nth-child(3){margin-left:auto;text-align:right}
+  .demo-actions .primary,.demo-actions .secondary{padding:0 13px}
+}
+@media(max-width:375px){
+  .navtab{font-size:.8rem}.demoStart span{display:none}.scorehead .logo{display:none}
+  .previewcell{padding:6px}.previewcell b{font-size:1.25rem}
+  .demorow .logo{display:none}
+}

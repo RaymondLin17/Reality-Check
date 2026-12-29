@@ -7,7 +7,7 @@
   <title>Reality Check · Compare internship offers</title>
   <meta name="description" content="Compare internships by take-home pay, housing, living costs and cash needed before the first paycheck. Independent student prototype.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23d4fc55'/%3E%3Cpath d='M11 32 15 8h4.6l-2.3 13 5.3-4L24 8h4.6l-4.1 24H20l1.8-10.5-5.3 4.2-1 6.3Z' fill='%2309272b'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header class="mast">
@@ -19,6 +19,7 @@
     <nav aria-label="Internship offers">
       <button class="navtab plain" id="compare" data-action="compare" aria-current="page">Compare offers</button>
       <button class="navtab plain" id="saved" data-action="saved">Saved offers</button>
+      <button class="navtab plain demoStart" data-action="demo"><span data-icon="play"></span>Quick demo</button>
     </nav>
     <div class="tools">
       <button data-action="help" class="how plain" aria-label="How it works"><span data-icon="help"></span><span>How it works</span></button>
@@ -36,6 +37,6 @@
 <div id="popup" class="popup" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>Enable JavaScript to compare internship offers.</noscript>
-<script src="model.js"></script>
-<script src="app.js"></script>
+<script src="model.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body></html>

@@ -62,3 +62,50 @@ test('rent ceiling respects both goals and cash before the first paycheck',()=>{
   assert.ok(ny({rent:funded.rentLimit+1}).goalDelta<0);
   assert.ok(ny({wage:0}).rentLimit<0);
 });
+
+const {compatibility,sampleProfile}=require('./model');
+const p={...sampleProfile(),city:'New York'};
+const tourBudget={...budget,cash:2800,goal:12000};
+test('tour scores follow the budget calculation and roommate preview',()=>{
+  assert.deepEqual(offers.map(o=>compatibility(o,tourBudget,p).score),[78,68,86]);
+  const shared={...offers[0],housing:'split'};
+  assert.equal(compatibility(shared,tourBudget,p).score,100);
+  assert.equal(calculate(shared,tourBudget).upfront,2690);
+  assert.equal(calculate(shared,tourBudget).savings,12065);
+});
+test('blank city redistributes the weight without a location penalty',()=>{
+  const any=compatibility(offers[0],budget);
+  assert.equal(any.weights,90);
+  assert.ok(!any.parts.find(x=>x.key==='city'));
+  assert.equal(any.score,90);
+  const alias=compatibility(offers[0],budget,{...p,city:' NYC '});
+  assert.equal(alias.parts.find(x=>x.key==='city').ratio,1);
+  assert.equal(compatibility(offers[0],budget,{...p,city:'Newark'}).parts.find(x=>x.key==='city').ratio,0);
+});
+test('top priority doubles one weight and schedule includes both hours and length',()=>{
+  const result=compatibility(offers[0],budget,{...p,maxWeeks:8,priority:'schedule'});
+  assert.equal(result.weights,110);
+  assert.equal(result.parts.find(x=>x.key==='schedule').earned,10);
+  assert.ok(result.score<compatibility(offers[0],budget,p).score);
+});
+test('no unpaid or zero target case produces a false perfect score',()=>{
+  const b={...budget,cash:0,goal:0};
+  const prefs={...p,minPay:0};
+  const o={...offers[0],wage:0,stipend:0};
+  assert.equal(compatibility(o,b,prefs).parts[0].ratio,0);
+  const free={...o,stipend:5000,timing:'advance',housing:'free'};
+  assert.equal(compatibility(free,b,prefs).score,100);
+  const almost={...b,goal:calculate(free,b).savings+.01};
+  assert.equal(compatibility(free,almost,prefs).score,99);
+});
+test('scores stay within 0–100 and do not use identity or change sample data',()=>{
+  const copy=JSON.stringify(offers);
+  for(const o of offers){
+    for(const priority of ['balanced','cash','savings','pay','schedule','city']){
+      const fit=compatibility(o,budget,{...p,priority});
+      assert.ok(Number.isInteger(fit.score)&&fit.score>=0&&fit.score<=100);
+      assert.deepEqual(compatibility(o,budget,{...p,name:'Another student',priority}),fit);
+    }
+  }
+  assert.equal(JSON.stringify(offers),copy);
+});
